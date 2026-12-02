@@ -7,6 +7,7 @@ This crate contains the Phase 1 core YieldVault contract.
 Implemented in this phase:
 
 - One-time initialization with admin, arbitrary underlying token, name, symbol, and decimals.
+- Initialization bound to the account that created the contract, so a front-runner cannot install an admin.
 - Asset deposits with proportional vault-share minting.
 - Share redemption and asset withdrawal.
 - Integer-only accounting with checked arithmetic and explicit floor/ceiling rounding.
@@ -14,6 +15,29 @@ Implemented in this phase:
 - Soroban address authorization for initialization, user operations, and admin operations.
 - Vault state, initialization, pause, balance, conversion, share-price, and liquidity read methods.
 - Initialization, deposit, withdrawal, share mint/burn, yield, and pause events.
+
+## Initialization
+
+`initialize` is bound to the account that created the contract:
+
+- The caller passes the `deployer` address and the `salt` the instance was created with.
+- The contract derives the address that pair produces and rejects the call when it is not
+  this contract's own address, so a `deployer` and `salt` that did not create this contract
+  are refused with `BadDeployer`.
+- The `deployer` has to authorize the call, and so does the proposed `admin` when that is a
+  different account.
+- A second call returns `AlreadyInit`, so the admin can never be replaced afterwards.
+
+Without this binding, whoever reaches a freshly created contract first could name themselves
+as admin and authorize that choice, taking control of the vault permanently: the admin owns
+`pause`/`unpause` and nothing can replace it. Requiring the admin's own signature does not
+close that window, because the front-runner signs for the admin it names itself. Requiring
+the creator's signature does, because the creator is the only account that can authorize the
+setup.
+
+Both deploy scripts therefore pick the salt themselves, create the contract with it, and pass
+it to `initialize` together with the deployer address. `deployVaultContract` returns the salt
+it used for the same reason.
 
 ## Simulated yield warning
 

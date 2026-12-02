@@ -310,6 +310,24 @@ describe('createVaultContract', () => {
     });
 
     expect(result.contractId).toBe(CONTRACT);
+    expect(result.salt).toBe(Buffer.alloc(32, 2).toString('hex'));
+  });
+
+  it('generates a salt when none is given, because the vault needs it', async () => {
+    const server = new StubServer({
+      retvals: [nativeToScVal(CONTRACT, { type: 'address' })],
+    });
+
+    const result = await createVaultContract({
+      ...context(server),
+      wasmHash: WASM_HASH,
+    });
+
+    expect(result.contractId).toBe(CONTRACT);
+    // The vault proves it was initialized by the account that created it
+    // with the deployer address and this salt, so the deployment has to
+    // report it.
+    expect(result.salt).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('rejects a return value that is not a contract id', async () => {

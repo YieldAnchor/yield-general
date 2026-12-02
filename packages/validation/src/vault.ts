@@ -42,8 +42,21 @@ export const vaultMetadataSchema = z.object({
   decimals: decimalsSchema,
 });
 
-/** `initialize(admin, asset, name, symbol, decimals)`. */
+/**
+ * A 32-byte deployment salt, hex encoded.
+ *
+ * The salt is what makes a contract address unique: together with the
+ * deployer address it derives the address the vault is created at, and the
+ * vault refuses to be initialized by anyone who cannot present that pair.
+ */
+export const vaultSaltSchema = z
+  .string()
+  .regex(/^[0-9a-fA-F]{64}$/, 'Salt must be 32 bytes encoded as hex');
+
+/** `initialize(deployer, salt, admin, asset, name, symbol, decimals)`. */
 export const initializeVaultInputSchema = vaultMetadataSchema.extend({
+  deployer: stellarAccountIdSchema,
+  salt: vaultSaltSchema,
   admin: stellarAccountIdSchema,
   asset: contractIdSchema,
 });
