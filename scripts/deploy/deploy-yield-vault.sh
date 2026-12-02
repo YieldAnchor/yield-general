@@ -126,6 +126,20 @@ ADMIN_ADDRESS="${ADMIN_ADDRESS:-$DEPLOYER_ADDRESS}"
 echo "  ✓ deployer=$DEPLOYER_ADDRESS"
 echo "  ✓ admin=$ADMIN_ADDRESS"
 
+# The vault only accepts an initialization that proves the caller is the
+# account that created it, and it proves that with the deployer address and
+# the salt the instance was created with. The deployment therefore has to pick
+# the salt itself instead of letting the network choose one.
+generate_salt() {
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 32
+  else
+    head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'
+  fi
+}
+SALT="${VAULT_SALT:-$(generate_salt)}"
+echo "  ✓ salt=$SALT"
+
 echo ""
 echo "════════════════════════════════════════════════════════════════════"
 echo "  STEP 3: Resolving the underlying asset"
@@ -170,6 +184,7 @@ echo "════════════════════════�
 DEPLOY_OUTPUT="$(stellar contract deploy \
   --wasm "$WASM_OUT" \
   --source "$DEPLOYER_IDENTITY" \
+  --salt "$SALT" \
   "${NET_ARGS[@]}" 2>/tmp/deploy_stderr.log)"
 
 # Portable extraction (-oE rather than -oP): Testnet contract IDs are 56
@@ -197,6 +212,8 @@ stellar contract invoke \
   "${NET_ARGS[@]}" \
   -- \
   initialize \
+  --deployer "$DEPLOYER_ADDRESS" \
+  --salt "$SALT" \
   --admin "$ADMIN_ADDRESS" \
   --asset "$ASSET_CONTRACT_ID" \
   --name "$VAULT_NAME" \

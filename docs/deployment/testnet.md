@@ -105,10 +105,30 @@ The deposit side is unaffected: principal is fully backed, and a depositor can a
 withdraw up to what the vault holds.
 
 Beyond the yield simulation, the vault has no NAV source, no oracle, no reserve proof,
-no fees, no per-user withdrawal queue, and no compliance model. `initialize` is
-unauthenticated — the first caller to reach a freshly deployed instance becomes the
-vault's admin, so a deployment should be initialized in the same breath as its
-creation, as this deployment was.
+no fees, no per-user withdrawal queue, and no compliance model.
+
+## Initialization is bound to the deployer
+
+`initialize` no longer leaves the admin of a freshly deployed instance up to whoever
+calls it first. The call has to present the `deployer` address and the `salt` the
+instance was created with; the contract derives the address that pair produces and
+refuses the call with `BadDeployer` when it is not its own address, and the deployer has
+to authorize the setup. The admin is therefore installed by the account that created
+the contract, and a second call keeps returning `AlreadyInit`, so the admin can never be
+replaced.
+
+This means the deployment has to pick the salt instead of letting the network choose
+one, and it has to pass that salt to `initialize`. Both deploy scripts do this now:
+`deploy-yield-vault.ts` takes the salt from `deployVaultContract`, which generates a
+random 32-byte salt when the caller does not supply one, and `deploy-yield-vault.sh`
+generates one with `openssl rand -hex 32` (or `/dev/urandom`) and passes it to
+`stellar contract deploy --salt`. The TypeScript client therefore takes the `deployer`
+and `salt` in `initializeVaultInputSchema` as well.
+
+Instances that were deployed before this change keep their recorded initialization; they
+were initialized by their creator in the same transaction as their creation, so they are
+unaffected. Contracts that are deployed without a salt and initialized later cannot be
+initialized any more — deploy with an explicit salt.
 
 ## Redemption sizing in the source revision
 

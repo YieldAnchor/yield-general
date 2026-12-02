@@ -8,6 +8,8 @@ import {
   TransactionBuilder,
   rpc,
 } from '@stellar/stellar-sdk';
+import { randomBytes } from 'node:crypto';
+
 import type { SignTransaction } from '@stellar/stellar-sdk/contract';
 
 import {
@@ -79,6 +81,14 @@ export interface CreatedContract {
   /** Transaction hash of the creation. */
   hash: string;
   ledger: number | null;
+  /**
+   * The 32-byte salt the instance was created with, hex encoded.
+   *
+   * The salt and the deployer address derive the contract address, so the
+   * vault needs both to prove that the caller is the account that created it.
+   * A salt that was generated here is therefore part of the deployment result.
+   */
+  salt: string;
 }
 
 export interface DeployedVault extends CreatedContract {
@@ -276,7 +286,9 @@ export async function uploadContractWasm(
  * Create a contract instance from an uploaded wasm hash.
  *
  * The address is derived from the deployer plus the salt, so passing a fixed
- * `salt` yields a predictable contract address.
+ * `salt` yields a predictable contract address. When no salt is given, a
+ * random one is generated and returned, because the vault is bound to the
+ * deployer and salt it was created with.
  */
 export async function createVaultContract(
   context: DeployContext & {
@@ -292,12 +304,13 @@ export async function createVaultContract(
       'create_contract',
     );
   }
-  if (
-    context.salt !== undefined &&
-    Buffer.from(context.salt).length !== SALT_LENGTH
-  ) {
+  const salt =
+    context.salt === undefined
+      ? randomBytes(SALT_LENGTH)
+      : Buffer.from(context.salt);
+  if (salt.length !== SALT_LENGTH) {
     throw new VaultClientError(
-      `Expected a ${SALT_LENGTH}-byte salt, got ${Buffer.from(context.salt).length} bytes`,
+      `Expected a ${SALT_LENGTH}-byte salt, got ${salt.length} bytes`,
       'create_contract',
     );
   }
@@ -308,9 +321,7 @@ export async function createVaultContract(
     Operation.createCustomContract({
       address: Address.fromString(resolved.source),
       wasmHash,
-      ...(context.salt === undefined
-        ? {}
-        : { salt: Buffer.from(context.salt) }),
+      salt,
     }),
   );
 
@@ -318,6 +329,7 @@ export async function createVaultContract(
     contractId: contractIdSchema.parse(value),
     hash,
     ledger,
+    salt: salt.toString('hex'),
   };
 }
 
