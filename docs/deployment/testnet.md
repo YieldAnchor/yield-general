@@ -105,10 +105,20 @@ The deposit side is unaffected: principal is fully backed, and a depositor can a
 withdraw up to what the vault holds.
 
 Beyond the yield simulation, the vault has no NAV source, no oracle, no reserve proof,
-no fees, no per-user withdrawal queue, and no compliance model. `initialize` is
-unauthenticated — the first caller to reach a freshly deployed instance becomes the
-vault's admin, so a deployment should be initialized in the same breath as its
-creation, as this deployment was.
+no fees, no per-user withdrawal queue, and no compliance model.
+
+The deployed instance above predates the initialization fix, which is why it was
+initialized in the same run as its creation: until then, the first caller to reach a
+fresh instance could name itself admin and authorize that itself. In the source
+revision, `initialize` is bound to the account that created the instance: it takes that
+`deployer` and the creation `salt`, re-derives the contract address from them, rejects
+any other pair with `BadDeployer`, and requires the deployer's authorization (and the
+admin's, when the admin is a different account). A caller that did not create the
+instance cannot install an admin, even one it controls, so creation and initialization
+no longer have to happen in the same breath. Both deploy scripts generate the salt, pass
+it to contract creation, and reuse it for `initialize`; see
+`contracts/yield_vault/README.md`. A new deployment is needed for this guarantee to
+apply on Testnet.
 
 ## Redemption sizing in the source revision
 

@@ -21,6 +21,8 @@ describe('initializeVaultInputSchema', () => {
     name: 'YieldAnchor Vault',
     symbol: 'yVAULT',
     decimals: 6,
+    deployer: ADMIN,
+    salt: '0f'.repeat(32),
   };
 
   it('accepts a well-formed initialization', () => {
@@ -66,6 +68,29 @@ describe('initializeVaultInputSchema', () => {
   it('rejects an admin that is not an account address', () => {
     expect(
       initializeVaultInputSchema.safeParse({ ...valid, admin: ASSET }).success,
+    ).toBe(false);
+  });
+
+  it('requires the creation deployer and a 32-byte hex salt', () => {
+    expect(
+      initializeVaultInputSchema.safeParse({ ...valid, deployer: undefined })
+        .success,
+    ).toBe(false);
+    expect(
+      initializeVaultInputSchema.safeParse({ ...valid, salt: undefined })
+        .success,
+    ).toBe(false);
+    expect(
+      initializeVaultInputSchema.safeParse({ ...valid, deployer: ASSET })
+        .success,
+    ).toBe(false);
+    expect(
+      initializeVaultInputSchema.safeParse({ ...valid, salt: 'ab'.repeat(31) })
+        .success,
+    ).toBe(false);
+    expect(
+      initializeVaultInputSchema.safeParse({ ...valid, salt: 'zz'.repeat(32) })
+        .success,
     ).toBe(false);
   });
 });
