@@ -15,6 +15,17 @@ Implemented in this phase:
 - Vault state, initialization, pause, balance, conversion, share-price, and liquidity read methods.
 - Initialization, deposit, withdrawal, share mint/burn, yield, and pause events.
 
+## Initialization guarantee
+
+`initialize(admin, asset, name, symbol, decimals, deployer, salt)` can only be called by the account that created the contract instance, and only once.
+
+- A Soroban contract address is derived from the deploying address and the 32-byte salt it was created with. `initialize` re-derives that address from the supplied `deployer` and `salt` and rejects the call with `BadDeployer` (error `17`) unless it is the vault's own address.
+- `deployer` must authorize the call. When `admin` is a different account, `admin` must authorize it too, so control cannot be handed to an account that did not agree to it.
+- A front-runner that reaches a freshly created vault first cannot install an admin. Naming itself as `deployer` fails the address check, even with its own valid signature, and naming the real deployer fails authorization.
+- `AlreadyInit` is unchanged: once initialized, the vault cannot be initialized again, by anyone, including the deployer.
+
+Deployment tooling must therefore keep the salt it creates the contract with. `createVaultContract`/`deployVaultContract` in `@yieldanchor/contract-clients` generate one when none is given and return it with the deployer. `scripts/deploy/deploy-yield-vault.sh` generates one with `openssl rand -hex 32` and passes it to both `stellar contract deploy --salt` and `initialize`. If a deployment stops between creation and initialization, the vault stays uninitialized until its deployer calls `initialize` with the same salt; nobody else can take it in the meantime.
+
 ## Simulated yield warning
 
 The contract includes a deterministic simple-interest simulation at `8.00%` APR, derived only from Soroban ledger timestamps. This is enabled solely to support Phase 1 Testnet development and is exposed through the `simulation` field in `VaultState`.

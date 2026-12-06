@@ -17,7 +17,7 @@ set -euo pipefail
 # Prerequisites:
 #   1. Rust toolchain with the wasm32-unknown-unknown target
 #      (rustup target add wasm32-unknown-unknown)
-#   2. stellar-cli installed and on PATH
+#   2. stellar-cli installed and on PATH, and openssl (for the creation salt)
 #   3. A funded Testnet identity. If DEPLOYER_IDENTITY does not exist, this
 #      script generates one and funds it through Friendbot.
 #
@@ -167,9 +167,14 @@ echo "════════════════════════�
 echo "  STEP 4: Deploying WASM to Stellar $NETWORK"
 echo "════════════════════════════════════════════════════════════════════"
 
+# The vault's initialize is bound to the account and salt that created it, so
+# choose the salt here and pass the same value to initialize below.
+CREATION_SALT="$(openssl rand -hex 32)"
+
 DEPLOY_OUTPUT="$(stellar contract deploy \
   --wasm "$WASM_OUT" \
   --source "$DEPLOYER_IDENTITY" \
+  --salt "$CREATION_SALT" \
   "${NET_ARGS[@]}" 2>/tmp/deploy_stderr.log)"
 
 # Portable extraction (-oE rather than -oP): Testnet contract IDs are 56
@@ -185,6 +190,8 @@ if [ -z "$CONTRACT_ID" ]; then
   exit 1
 fi
 echo "  ✓ deployed: $CONTRACT_ID"
+# Needed to initialize by hand if this script stops before STEP 5.
+echo "  ✓ salt: $CREATION_SALT"
 
 echo ""
 echo "════════════════════════════════════════════════════════════════════"
@@ -201,7 +208,9 @@ stellar contract invoke \
   --asset "$ASSET_CONTRACT_ID" \
   --name "$VAULT_NAME" \
   --symbol "$VAULT_SYMBOL" \
-  --decimals "$VAULT_DECIMALS"
+  --decimals "$VAULT_DECIMALS" \
+  --deployer "$DEPLOYER_ADDRESS" \
+  --salt "$CREATION_SALT"
 
 echo "  ✓ initialize() accepted"
 

@@ -441,19 +441,38 @@ describe('transaction builders', () => {
   });
 
   it('builds initialize with the configured metadata', async () => {
+    const salt = 'ab'.repeat(32);
     const built = await clientWith(server()).initialize({
       admin: ADMIN,
       asset: ASSET,
       name: 'YieldAnchor Vault',
       symbol: 'yVAULT',
       decimals: 6,
+      deployer: ADMIN,
+      salt,
     });
 
     expect(invokedMethod(built.transaction)).toBe('initialize');
-    expect(scValToNative(invokedArgs(built.transaction)[2])).toBe(
-      'YieldAnchor Vault',
-    );
-    expect(scValToNative(invokedArgs(built.transaction)[4])).toBe(6);
+    const args = invokedArgs(built.transaction);
+    expect(scValToNative(args[2])).toBe('YieldAnchor Vault');
+    expect(scValToNative(args[4])).toBe(6);
+    // The creation deployer and salt the contract re-derives its address from.
+    expect(scValToNative(args[5])).toBe(ADMIN);
+    expect(Buffer.from(scValToNative(args[6])).toString('hex')).toBe(salt);
+  });
+
+  it('refuses to build initialize without a 32-byte creation salt', async () => {
+    await expect(
+      clientWith(server()).initialize({
+        admin: ADMIN,
+        asset: ASSET,
+        name: 'YieldAnchor Vault',
+        symbol: 'yVAULT',
+        decimals: 6,
+        deployer: ADMIN,
+        salt: 'ab',
+      }),
+    ).rejects.toThrow();
   });
 
   it('surfaces a contract rejection raised during simulation', async () => {

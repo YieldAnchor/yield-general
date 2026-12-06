@@ -298,7 +298,7 @@ describe('createVaultContract', () => {
     expect(server.sent).toHaveLength(0);
   });
 
-  it('accepts a 32-byte salt', async () => {
+  it('accepts a 32-byte salt and returns it with the deployer', async () => {
     const server = new StubServer({
       retvals: [nativeToScVal(CONTRACT, { type: 'address' })],
     });
@@ -310,6 +310,30 @@ describe('createVaultContract', () => {
     });
 
     expect(result.contractId).toBe(CONTRACT);
+    expect(result.salt).toBe(Buffer.alloc(32, 2).toString('hex'));
+    expect(result.deployer).toBe(DEPLOYER.publicKey());
+  });
+
+  it('generates a salt when none is given and returns the one it used', async () => {
+    const server = new StubServer({
+      retvals: [nativeToScVal(CONTRACT, { type: 'address' })],
+    });
+
+    const result = await createVaultContract({
+      ...context(server),
+      wasmHash: WASM_HASH,
+    });
+
+    expect(result.salt).toMatch(/^[0-9a-f]{64}$/);
+    // The salt reported back is the one the creation was submitted with, so
+    // `initialize` can prove the same deployer created the instance.
+    const operation = server.sent[0]!
+      .operations[0] as Operation.InvokeHostFunction;
+    // `createContract` and `createContractV2` both carry the preimage.
+    const created = operation.func.value() as xdr.CreateContractArgs;
+    expect(
+      created.contractIdPreimage().fromAddress().salt().toString('hex'),
+    ).toBe(result.salt);
   });
 
   it('rejects a return value that is not a contract id', async () => {

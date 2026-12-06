@@ -94,6 +94,7 @@ async function main(): Promise<void> {
   console.log(`  upload  : ${deployed.uploadHash}`);
   console.log(`  create  : ${deployed.hash}`);
   console.log(`  contract: ${deployed.contractId}`);
+  console.log(`  salt    : ${deployed.salt}`);
 
   console.log('\n[4/5] initialize');
   const client = new YieldVaultClient({
@@ -117,6 +118,10 @@ async function main(): Promise<void> {
       name: settings.name,
       symbol: settings.symbol,
       decimals: settings.decimals,
+      // initialize is bound to the account and salt that created the
+      // instance, so only this deployment can set it up.
+      deployer: deployed.deployer,
+      salt: deployed.salt,
     })
     .then((transaction) => transaction.signAndSend());
   console.log(`  tx      : ${initialized.hash} (ledger ${initialized.ledger})`);

@@ -42,10 +42,27 @@ export const vaultMetadataSchema = z.object({
   decimals: decimalsSchema,
 });
 
-/** `initialize(admin, asset, name, symbol, decimals)`. */
+/**
+ * The 32-byte salt a contract instance was created with, as 64 hex characters.
+ *
+ * A contract address is derived from its deployer and this salt, which is how
+ * the vault checks that `initialize` comes from the account that created it.
+ */
+export const creationSaltSchema = z
+  .string()
+  .regex(/^[0-9a-fA-F]{64}$/, 'Salt must be 32 bytes as 64 hex characters');
+
+/**
+ * `initialize(admin, asset, name, symbol, decimals, deployer, salt)`.
+ *
+ * `deployer` and `salt` must be the pair that created the vault: the contract
+ * re-derives its own address from them and rejects any other pair.
+ */
 export const initializeVaultInputSchema = vaultMetadataSchema.extend({
   admin: stellarAccountIdSchema,
   asset: contractIdSchema,
+  deployer: stellarAccountIdSchema,
+  salt: creationSaltSchema,
 });
 
 /** `deposit(user, assets)`. */
