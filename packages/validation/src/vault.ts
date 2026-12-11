@@ -9,6 +9,7 @@ import {
   decimalsSchema,
   positiveBaseUnitAmountSchema,
   stellarAccountIdSchema,
+  stellarAddressSchema,
 } from './stellar.js';
 
 /**
@@ -42,8 +43,32 @@ export const vaultMetadataSchema = z.object({
   decimals: decimalsSchema,
 });
 
-/** `initialize(admin, asset, name, symbol, decimals)`. */
+/**
+ * The 32-byte contract-creation salt, hex-encoded (64 characters).
+ *
+ * This is the value `create_contract` derived the instance address from, so
+ * `initialize` needs the identical bytes to re-derive it. Hex keeps it a
+ * plain string across JSON, environment files, and CLI arguments.
+ */
+export const createContractSaltSchema = z
+  .string()
+  .regex(/^[0-9a-fA-F]{64}$/, 'Not a 32-byte salt in hex (64 characters)');
+
+/**
+ * `initialize(deployer, salt, admin, asset, name, symbol, decimals)`.
+ *
+ * `deployer` and `salt` must be the pair the instance was created with: the
+ * contract re-derives its own address from them and rejects any other pair.
+ */
 export const initializeVaultInputSchema = vaultMetadataSchema.extend({
+  /**
+   * The creator the instance's address was derived from. Mirrors the
+   * contract's `Address` parameter: an account (`G...`) for a keypair
+   * deployment, or a contract (`C...`) when another contract created the
+   * instance.
+   */
+  deployer: stellarAddressSchema,
+  salt: createContractSaltSchema,
   admin: stellarAccountIdSchema,
   asset: contractIdSchema,
 });

@@ -13,9 +13,12 @@ const ADMIN = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 1));
 const USER = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 2));
 const ASSET = StrKey.encodeContract(Buffer.alloc(32, 3));
 const VAULT = StrKey.encodeContract(Buffer.alloc(32, 4));
+const SALT = 'ab'.repeat(32);
 
 describe('initializeVaultInputSchema', () => {
   const valid = {
+    deployer: USER,
+    salt: SALT,
     admin: ADMIN,
     asset: ASSET,
     name: 'YieldAnchor Vault',
@@ -25,6 +28,40 @@ describe('initializeVaultInputSchema', () => {
 
   it('accepts a well-formed initialization', () => {
     expect(initializeVaultInputSchema.parse(valid)).toEqual(valid);
+  });
+
+  it('accepts a contract address as the deployer of a contract-created instance', () => {
+    expect(
+      initializeVaultInputSchema.safeParse({ ...valid, deployer: VAULT })
+        .success,
+    ).toBe(true);
+  });
+
+  it('rejects a deployer that is not a Stellar address', () => {
+    expect(
+      initializeVaultInputSchema.safeParse({
+        ...valid,
+        deployer: 'not-an-address',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a salt that is not 32 bytes of hex', () => {
+    expect(
+      initializeVaultInputSchema.safeParse({ ...valid, salt: 'nope' }).success,
+    ).toBe(false);
+    expect(
+      initializeVaultInputSchema.safeParse({ ...valid, salt: 'ab'.repeat(31) })
+        .success,
+    ).toBe(false);
+    expect(
+      initializeVaultInputSchema.safeParse({ ...valid, salt: 'ab'.repeat(33) })
+        .success,
+    ).toBe(false);
+    expect(
+      initializeVaultInputSchema.safeParse({ ...valid, salt: 'zz'.repeat(32) })
+        .success,
+    ).toBe(false);
   });
 
   it('rejects an empty name or symbol', () => {

@@ -6,7 +6,7 @@ This crate contains the Phase 1 core YieldVault contract.
 
 Implemented in this phase:
 
-- One-time initialization with admin, arbitrary underlying token, name, symbol, and decimals.
+- One-time initialization with admin, arbitrary underlying token, name, symbol, and decimals. Initialization is bound to the instance's creator: the caller supplies the `deployer` and the 32-byte creation `salt`, the contract re-derives its own address from that pair, and any other pair is rejected with `BadDeployer`.
 - Asset deposits with proportional vault-share minting.
 - Share redemption and asset withdrawal.
 - Integer-only accounting with checked arithmetic and explicit floor/ceiling rounding.
@@ -20,6 +20,10 @@ Implemented in this phase:
 The contract includes a deterministic simple-interest simulation at `8.00%` APR, derived only from Soroban ledger timestamps. This is enabled solely to support Phase 1 Testnet development and is exposed through the `simulation` field in `VaultState`.
 
 It is **not** a Treasury Bill integration, RWA integration, oracle, strategy, reserve proof, NAV calculation, or real yield source. Simulated accounting yield does not mint underlying tokens; Testnet redemption tests must explicitly provide any additional token liquidity. Do not deploy this simulation for production funds or mainnet use.
+
+## Initialization guarantee
+
+Only the account that created the contract instance can initialize it. A contract address is `sha256(network id, deployer, salt)`, so `initialize` takes the creating `deployer` and 32-byte `salt`, re-derives the address that pair produces, and rejects the call with `BadDeployer` unless it is the contract's own address — forging a different pair that derives the same address requires a SHA-256 preimage collision. The deployer must authorize the call, and the admin must too when it is a different address. A front-runner that reaches a freshly created instance first therefore cannot install an admin of its own choosing, even one it signs for itself. `AlreadyInit` still holds for everyone, including the deployer, once initialization has succeeded. The deployment scripts generate the salt, pass it to both `create_contract` and `initialize`, and record it in `scripts/.contract_id`.
 
 ## Accounting model
 

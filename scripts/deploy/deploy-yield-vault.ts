@@ -90,10 +90,16 @@ async function main(): Promise<void> {
     deployer,
     network: settings.network,
     rpcUrl: settings.rpcUrl,
+    // The salt derives the contract address together with the deployer, and
+    // `initialize` below is bound to that pair.
+    salt: process.env.DEPLOY_SALT
+      ? Buffer.from(process.env.DEPLOY_SALT, 'hex')
+      : undefined,
   });
   console.log(`  upload  : ${deployed.uploadHash}`);
   console.log(`  create  : ${deployed.hash}`);
   console.log(`  contract: ${deployed.contractId}`);
+  console.log(`  salt    : ${deployed.salt}`);
 
   console.log('\n[4/5] initialize');
   const client = new YieldVaultClient({
@@ -112,6 +118,11 @@ async function main(): Promise<void> {
 
   const initialized = await client
     .initialize({
+      // The instance was created by this deployer with this salt; the
+      // contract re-derives its own address from the pair and rejects any
+      // other, so initialization cannot be front-run.
+      deployer: deployer.publicKey(),
+      salt: deployed.salt,
       admin,
       asset,
       name: settings.name,
@@ -158,6 +169,8 @@ async function main(): Promise<void> {
       `NETWORK=${settings.network}`,
       `ASSET_CONTRACT_ID=${asset}`,
       `ADMIN_ADDRESS=${admin}`,
+      `DEPLOYER_ADDRESS=${deployer.publicKey()}`,
+      `CREATION_SALT=${deployed.salt}`,
       `WASM_SHA256=${sha256}`,
       '',
     ].join('\n'),

@@ -1,5 +1,6 @@
 import {
   Account,
+  Address,
   Keypair,
   Operation,
   SorobanDataBuilder,
@@ -312,6 +313,52 @@ describe('createVaultContract', () => {
     expect(result.contractId).toBe(CONTRACT);
   });
 
+  it('generates and reports a 32-byte salt when none is given', async () => {
+    const server = new StubServer({
+      retvals: [nativeToScVal(CONTRACT, { type: 'address' })],
+    });
+
+    const result = await createVaultContract({
+      ...context(server),
+      wasmHash: WASM_HASH,
+    });
+
+    expect(result.salt).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('submits the given salt in the create operation and reports it back', async () => {
+    const server = new StubServer({
+      retvals: [nativeToScVal(CONTRACT, { type: 'address' })],
+    });
+    const salt = Buffer.alloc(32, 9);
+
+    const result = await createVaultContract({
+      ...context(server),
+      wasmHash: WASM_HASH,
+      salt,
+    });
+
+    expect(result.salt).toBe(salt.toString('hex'));
+    // The create operation carries the same salt that is reported, so the
+    // instance address and the initialize binding derive from one value.
+    const [operation] = (server.sent[0] as Transaction).operations;
+    if (
+      !operation ||
+      operation.type !== 'invokeHostFunction' ||
+      operation.func.switch().value !== 3
+    ) {
+      throw new Error('expected a create-contract host function');
+    }
+    const createArgs = operation.func.value() as xdr.CreateContractArgsV2;
+    const preimage = createArgs
+      .contractIdPreimage()
+      .value() as xdr.ContractIdPreimageFromAddress;
+    expect(Buffer.from(preimage.salt())).toEqual(salt);
+    expect(Address.fromScAddress(preimage.address()).toString()).toBe(
+      DEPLOYER.publicKey(),
+    );
+  });
+
   it('rejects a return value that is not a contract id', async () => {
     const server = new StubServer({
       retvals: [nativeToScVal('not-a-contract', { type: 'string' })],
@@ -340,6 +387,9 @@ describe('deployVaultContract', () => {
     expect(result.contractId).toBe(CONTRACT);
     expect(result.wasmHash).toBe(WASM_HASH.toString('hex'));
     expect(result.uploadHash).toBeDefined();
+    // A salt is generated when none was given and must be reported, because
+    // initialize is bound to it.
+    expect(result.salt).toMatch(/^[0-9a-f]{64}$/);
     // `hash` is the creation transaction; `uploadHash` is the preceding upload.
     expect(result.hash).toBeDefined();
     expect(result.hash).not.toBe(result.uploadHash);

@@ -32,6 +32,7 @@ set -euo pipefail
 #   VAULT_NAME           vault metadata name             (default: YieldAnchor Vault)
 #   VAULT_SYMBOL         vault metadata symbol           (default: yVAULT)
 #   VAULT_DECIMALS       vault metadata decimals         (default: 7)
+#   DEPLOY_SALT          32-byte hex creation salt       (default: random)
 #
 # WARNING: The Phase 1 yield source is a deterministic TESTNET SIMULATION
 # keyed on ledger time. It is NOT real T-Bill or RWA yield and must never be
@@ -55,6 +56,14 @@ ASSET_SPEC="${ASSET_SPEC:-native}"
 VAULT_NAME="${VAULT_NAME:-YieldAnchor Vault}"
 VAULT_SYMBOL="${VAULT_SYMBOL:-yVAULT}"
 VAULT_DECIMALS="${VAULT_DECIMALS:-7}"
+
+# The contract id is derived from the deployer address together with this
+# 32-byte salt, and `initialize` is bound to the same pair: the contract
+# re-derives its own address from (deployer, salt) and rejects any other pair
+# with `BadDeployer`. Fix it via DEPLOY_SALT for a reproducible address; by
+# default a fresh random salt is drawn here so every run deploys a new
+# instance. The same value must reach both `deploy` and `initialize` below.
+DEPLOY_SALT="${DEPLOY_SALT:-$(openssl rand -hex 32)}"
 
 # ─── Network arguments ───────────────────────────────────────────────────────
 # Passing `--rpc-url` makes the CLI require an explicit passphrase, so the
@@ -170,6 +179,7 @@ echo "════════════════════════�
 DEPLOY_OUTPUT="$(stellar contract deploy \
   --wasm "$WASM_OUT" \
   --source "$DEPLOYER_IDENTITY" \
+  --salt "$DEPLOY_SALT" \
   "${NET_ARGS[@]}" 2>/tmp/deploy_stderr.log)"
 
 # Portable extraction (-oE rather than -oP): Testnet contract IDs are 56
@@ -191,12 +201,16 @@ echo "════════════════════════�
 echo "  STEP 5: Initializing the vault"
 echo "════════════════════════════════════════════════════════════════════"
 
+echo "  creation salt: $DEPLOY_SALT"
+
 stellar contract invoke \
   --id "$CONTRACT_ID" \
   --source "$DEPLOYER_IDENTITY" \
   "${NET_ARGS[@]}" \
   -- \
   initialize \
+  --deployer "$DEPLOYER_ADDRESS" \
+  --salt "$DEPLOY_SALT" \
   --admin "$ADMIN_ADDRESS" \
   --asset "$ASSET_CONTRACT_ID" \
   --name "$VAULT_NAME" \
@@ -245,6 +259,8 @@ printf 'CONTRACT_ID=%s\n' "$CONTRACT_ID" >"$CONTRACT_ID_FILE"
 printf 'NETWORK=%s\n' "$NETWORK" >>"$CONTRACT_ID_FILE"
 printf 'ASSET_CONTRACT_ID=%s\n' "$ASSET_CONTRACT_ID" >>"$CONTRACT_ID_FILE"
 printf 'ADMIN_ADDRESS=%s\n' "$ADMIN_ADDRESS" >>"$CONTRACT_ID_FILE"
+printf 'DEPLOYER_ADDRESS=%s\n' "$DEPLOYER_ADDRESS" >>"$CONTRACT_ID_FILE"
+printf 'CREATION_SALT=%s\n' "$DEPLOY_SALT" >>"$CONTRACT_ID_FILE"
 printf 'WASM_SHA256=%s\n' "$(sha256sum "$WASM_OUT" | cut -d' ' -f1)" >>"$CONTRACT_ID_FILE"
 echo "  Recorded in scripts/.contract_id"
 echo ""
