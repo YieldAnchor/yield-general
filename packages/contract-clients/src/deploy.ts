@@ -316,6 +316,9 @@ export async function createVaultContract(
       ...(context.constructorArgs === undefined
         ? {}
         : { constructorArgs: context.constructorArgs }),
+      ...(context.constructorArgs === undefined
+        ? {}
+        : { constructorArgs: context.constructorArgs }),
     }),
   );
 
