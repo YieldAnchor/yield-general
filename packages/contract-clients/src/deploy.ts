@@ -7,6 +7,7 @@ import {
   Transaction,
   TransactionBuilder,
   rpc,
+  type xdr,
 } from '@stellar/stellar-sdk';
 import type { SignTransaction } from '@stellar/stellar-sdk/contract';
 
@@ -282,6 +283,7 @@ export async function createVaultContract(
   context: DeployContext & {
     wasmHash: Buffer | Uint8Array;
     salt?: Buffer | Uint8Array;
+    constructorArgs?: xdr.ScVal[];
   },
 ): Promise<CreatedContract> {
   const resolved = resolveContext(context);
@@ -311,6 +313,9 @@ export async function createVaultContract(
       ...(context.salt === undefined
         ? {}
         : { salt: Buffer.from(context.salt) }),
+      ...(context.constructorArgs === undefined
+        ? {}
+        : { constructorArgs: context.constructorArgs }),
     }),
   );
 
@@ -329,6 +334,7 @@ export async function deployVaultContract(
   context: DeployContext & {
     wasm: Buffer | Uint8Array;
     salt?: Buffer | Uint8Array;
+    constructorArgs?: xdr.ScVal[];
   },
 ): Promise<DeployedVault> {
   const uploaded = await uploadContractWasm(context);
