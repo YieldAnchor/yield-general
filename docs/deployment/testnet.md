@@ -105,10 +105,7 @@ The deposit side is unaffected: principal is fully backed, and a depositor can a
 withdraw up to what the vault holds.
 
 Beyond the yield simulation, the vault has no NAV source, no oracle, no reserve proof,
-no fees, no per-user withdrawal queue, and no compliance model. `initialize` is
-unauthenticated — the first caller to reach a freshly deployed instance becomes the
-vault's admin, so a deployment should be initialized in the same breath as its
-creation, as this deployment was.
+no fees, no per-user withdrawal queue, and no compliance model. `initialize` enforces `admin.require_auth()` so an unauthenticated caller cannot claim admin control, and `__constructor` with `deployVaultContract(..., { constructorArgs })` supports atomic initialization at contract creation.
 
 ## Redemption sizing in the source revision
 

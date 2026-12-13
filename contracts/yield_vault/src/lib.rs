@@ -92,6 +92,19 @@ pub struct YieldVault;
 
 #[contractimpl]
 impl YieldVault {
+    /// Constructor invoked atomically during contract creation so there is
+    /// no uninitialized window for a front-runner to capture admin control.
+    pub fn __constructor(
+        env: Env,
+        admin: Address,
+        asset: Address,
+        name: String,
+        symbol: String,
+        decimals: u32,
+    ) -> Result<(), VaultError> {
+        Self::initialize(env, admin, asset, name, symbol, decimals)
+    }
+
     /// Initialize the vault once with an arbitrary SEP-41-compatible asset.
     ///
     /// Phase 1's simulated yield is deliberately always enabled. This

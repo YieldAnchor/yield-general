@@ -364,3 +364,24 @@ describe('deployVaultContract', () => {
     expect(server.sent).toHaveLength(1);
   });
 });
+
+describe('atomic initialization at creation', () => {
+  it('passes constructorArgs through deployVaultContract to close the init window', async () => {
+    const server = new StubServer({
+      retvals: [
+        xdr.ScVal.scvBytes(WASM_HASH),
+        nativeToScVal(CONTRACT, { type: 'address' }),
+      ],
+    });
+
+    const args = [nativeToScVal(DEPLOYER.publicKey(), { type: 'address' })];
+    const result = await deployVaultContract({
+      ...context(server),
+      wasm: Buffer.alloc(64, 1),
+      constructorArgs: args,
+    });
+
+    expect(result.contractId).toBe(CONTRACT);
+    expect(server.sent).toHaveLength(2);
+  });
+});

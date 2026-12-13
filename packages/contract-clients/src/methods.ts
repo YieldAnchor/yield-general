@@ -9,6 +9,7 @@ import { MAX_REDEEMABLE_METHOD } from '@yieldanchor/constants';
  */
 export const VAULT_METHODS = {
   // State-changing.
+  constructor: '__constructor',
   initialize: 'initialize',
   deposit: 'deposit',
   redeem: 'redeem',
