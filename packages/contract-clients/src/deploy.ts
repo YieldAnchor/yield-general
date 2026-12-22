@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import {
   Account,
   Address,
@@ -76,6 +78,10 @@ export interface UploadedWasm {
 export interface CreatedContract {
   /** The new contract's `C...` address. */
   contractId: string;
+  /** Creator address committed into the contract address. */
+  deployer: string;
+  /** Hex creation salt; required again by initialize. */
+  salt: string;
   /** Transaction hash of the creation. */
   hash: string;
   ledger: number | null;
@@ -292,12 +298,11 @@ export async function createVaultContract(
       'create_contract',
     );
   }
-  if (
-    context.salt !== undefined &&
-    Buffer.from(context.salt).length !== SALT_LENGTH
-  ) {
+  const salt =
+    context.salt === undefined ? randomBytes(SALT_LENGTH) : Buffer.from(context.salt);
+  if (salt.length !== SALT_LENGTH) {
     throw new VaultClientError(
-      `Expected a ${SALT_LENGTH}-byte salt, got ${Buffer.from(context.salt).length} bytes`,
+      `Expected a ${SALT_LENGTH}-byte salt, got ${salt.length} bytes`,
       'create_contract',
     );
   }
@@ -308,14 +313,14 @@ export async function createVaultContract(
     Operation.createCustomContract({
       address: Address.fromString(resolved.source),
       wasmHash,
-      ...(context.salt === undefined
-        ? {}
-        : { salt: Buffer.from(context.salt) }),
+      salt,
     }),
   );
 
   return {
     contractId: contractIdSchema.parse(value),
+    deployer: resolved.source,
+    salt: salt.toString('hex'),
     hash,
     ledger,
   };

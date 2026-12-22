@@ -1,7 +1,7 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, token, Address, Env, String,
+    contract, contracterror, contractimpl, contracttype, token, Address, BytesN, Env, String,
 };
 
 /// Phase 1 uses a deterministic ledger-time simulation instead of a real
@@ -35,6 +35,7 @@ pub enum VaultError {
     Paused = 14,
     NotPaused = 15,
     RoundEmpty = 16,
+    BadDeployer = 17,
 }
 
 #[contracttype]
@@ -97,8 +98,11 @@ impl YieldVault {
     /// Phase 1's simulated yield is deliberately always enabled. This
     /// contract must only be used on Testnet until a production yield source
     /// is designed, implemented, and reviewed in a later phase.
+    #[allow(clippy::too_many_arguments)]
     pub fn initialize(
         env: Env,
+        deployer: Address,
+        salt: BytesN<32>,
         admin: Address,
         asset: Address,
         name: String,
@@ -107,6 +111,16 @@ impl YieldVault {
     ) -> Result<(), VaultError> {
         if env.storage().instance().has(&DataKey::Config) {
             return Err(VaultError::AlreadyInit);
+        }
+        // The instance address commits to its creator and creation salt.
+        // Re-deriving it prevents a front-runner from presenting its own pair.
+        if env
+            .deployer()
+            .with_address(deployer.clone(), salt)
+            .deployed_address()
+            != env.current_contract_address()
+        {
+            return Err(VaultError::BadDeployer);
         }
         if name.is_empty() || name.len() > 32 {
             return Err(VaultError::BadName);
@@ -118,8 +132,10 @@ impl YieldVault {
             return Err(VaultError::BadDecimal);
         }
 
-        // The administrator must authorize assignment of control.
-        admin.require_auth();
+        deployer.require_auth();
+        if admin != deployer {
+            admin.require_auth();
+        }
 
         let config = Config {
             admin: admin.clone(),
@@ -684,8 +700,20 @@ mod test {
     use soroban_sdk::{
         testutils::{Address as _, Ledger},
         token::StellarAssetClient,
-        Address, Env, String,
+        Address, Env, IntoVal, String,
     };
+
+    fn salt(env: &Env) -> BytesN<32> {
+        BytesN::from_array(env, &[7; 32])
+    }
+
+    fn register(env: &Env, deployer: &Address) -> Address {
+        let address = env
+            .deployer()
+            .with_address(deployer.clone(), salt(env))
+            .deployed_address();
+        env.register_contract(Some(&address), YieldVault)
+    }
 
     fn setup() -> (Env, Address, Address, Address, Address, Address) {
         let env = Env::default();
@@ -696,9 +724,11 @@ mod test {
         let asset = env
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
-        let vault = env.register_contract(None, YieldVault);
+        let vault = register(&env, &admin);
         let client = YieldVaultClient::new(&env, &vault);
         client.initialize(
+            &admin,
+            &salt(&env),
             &admin,
             &asset,
             &String::from_str(&env, "YieldAnchor Vault"),
@@ -737,6 +767,8 @@ mod test {
         assert_eq!(
             client.try_initialize(
                 &admin,
+                &salt(&env),
+                &admin,
                 &asset,
                 &String::from_str(&env, "Other"),
                 &String::from_str(&env, "OTHER"),
@@ -751,11 +783,13 @@ mod test {
         let fresh_asset = fresh
             .register_stellar_asset_contract_v2(fresh_admin.clone())
             .address();
-        let fresh_vault = fresh.register_contract(None, YieldVault);
+        let fresh_vault = register(&fresh, &fresh_admin);
         let fresh_client = YieldVaultClient::new(&fresh, &fresh_vault);
         assert!(!fresh_client.is_initialized());
         assert_eq!(
             fresh_client.try_initialize(
+                &fresh_admin,
+                &salt(&fresh),
                 &fresh_admin,
                 &fresh_asset,
                 &String::from_str(&fresh, ""),
@@ -767,6 +801,8 @@ mod test {
         assert_eq!(
             fresh_client.try_initialize(
                 &fresh_admin,
+                &salt(&fresh),
+                &fresh_admin,
                 &fresh_asset,
                 &String::from_str(&fresh, "Yield"),
                 &String::from_str(&fresh, ""),
@@ -776,6 +812,8 @@ mod test {
         );
         assert_eq!(
             fresh_client.try_initialize(
+                &fresh_admin,
+                &salt(&fresh),
                 &fresh_admin,
                 &fresh_asset,
                 &String::from_str(&fresh, "Yield"),
@@ -790,6 +828,8 @@ mod test {
         );
         assert_eq!(
             fresh_client.try_initialize(
+                &fresh_admin,
+                &salt(&fresh),
                 &fresh_admin,
                 &fresh_asset,
                 &String::from_str(&fresh, "123456789012345678901234567890123"),
@@ -1078,10 +1118,12 @@ mod test {
         let fresh_asset = fresh
             .register_stellar_asset_contract_v2(fresh_admin.clone())
             .address();
-        let fresh_vault = fresh.register_contract(None, YieldVault);
+        let fresh_vault = register(&fresh, &fresh_admin);
         let fresh_client = YieldVaultClient::new(&fresh, &fresh_vault);
         assert!(fresh_client
             .try_initialize(
+                &fresh_admin,
+                &salt(&fresh),
                 &fresh_admin,
                 &fresh_asset,
                 &String::from_str(&fresh, "Yield"),
@@ -1089,5 +1131,83 @@ mod test {
                 &6,
             )
             .is_err());
+    }
+
+    #[test]
+    fn front_runner_wrong_salt_and_delayed_init_are_bound_to_deployer() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let deployer = Address::generate(&env);
+        let attacker = Address::generate(&env);
+        let asset = env
+            .register_stellar_asset_contract_v2(deployer.clone())
+            .address();
+        let vault = register(&env, &deployer);
+        let client = YieldVaultClient::new(&env, &vault);
+        let name = String::from_str(&env, "Yield");
+        let symbol = String::from_str(&env, "Y");
+
+        // Attacker signing for itself still cannot derive this instance.
+        assert_eq!(
+            client.try_initialize(&attacker, &salt(&env), &attacker, &asset, &name, &symbol, &6),
+            Err(Ok(VaultError::BadDeployer))
+        );
+        // Correct deployer with a different creation salt is also rejected.
+        let wrong = BytesN::from_array(&env, &[8; 32]);
+        assert_eq!(
+            client.try_initialize(&deployer, &wrong, &deployer, &asset, &name, &symbol, &6),
+            Err(Ok(VaultError::BadDeployer))
+        );
+        assert!(!client.is_initialized());
+
+        // A long creation-to-initialization gap does not reopen capture.
+        env.ledger().set_timestamp(SIM_YEAR as u64);
+        env.ledger()
+            .set_sequence_number(env.ledger().sequence() + 1_000);
+        assert_eq!(
+            client.try_initialize(&attacker, &salt(&env), &attacker, &asset, &name, &symbol, &6),
+            Err(Ok(VaultError::BadDeployer))
+        );
+        client.initialize(&deployer, &salt(&env), &deployer, &asset, &name, &symbol, &6);
+        assert_eq!(client.admin(), deployer);
+    }
+
+    #[test]
+    fn distinct_admin_requires_both_authorizations() {
+        let env = Env::default();
+        let deployer = Address::generate(&env);
+        let admin = Address::generate(&env);
+        let asset = env
+            .register_stellar_asset_contract_v2(deployer.clone())
+            .address();
+        let vault = register(&env, &deployer);
+        let client = YieldVaultClient::new(&env, &vault);
+        let name = String::from_str(&env, "Yield");
+        let symbol = String::from_str(&env, "Y");
+        let args = (
+            deployer.clone(),
+            salt(&env),
+            admin.clone(),
+            asset.clone(),
+            name.clone(),
+            symbol.clone(),
+            6u32,
+        );
+        // Only deployer authorization is insufficient for a distinct admin.
+        env.mock_auths(&[soroban_sdk::testutils::MockAuth {
+            address: &deployer,
+            invoke: &soroban_sdk::testutils::MockAuthInvoke {
+                contract: &vault,
+                fn_name: "initialize",
+                args: args.into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        assert!(client
+            .try_initialize(&deployer, &salt(&env), &admin, &asset, &name, &symbol, &6)
+            .is_err());
+        env.mock_all_auths();
+        client.initialize(&deployer, &salt(&env), &admin, &asset, &name, &symbol, &6);
+        assert_eq!(client.admin(), admin);
     }
 }

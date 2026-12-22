@@ -112,6 +112,8 @@ async function main(): Promise<void> {
 
   const initialized = await client
     .initialize({
+      deployer: deployed.deployer,
+      salt: deployed.salt,
       admin,
       asset,
       name: settings.name,
@@ -158,6 +160,8 @@ async function main(): Promise<void> {
       `NETWORK=${settings.network}`,
       `ASSET_CONTRACT_ID=${asset}`,
       `ADMIN_ADDRESS=${admin}`,
+      `DEPLOYER_ADDRESS=${deployed.deployer}`,
+      `CREATION_SALT=${deployed.salt}`,
       `WASM_SHA256=${sha256}`,
       '',
     ].join('\n'),
