@@ -55,6 +55,7 @@ ASSET_SPEC="${ASSET_SPEC:-native}"
 VAULT_NAME="${VAULT_NAME:-YieldAnchor Vault}"
 VAULT_SYMBOL="${VAULT_SYMBOL:-yVAULT}"
 VAULT_DECIMALS="${VAULT_DECIMALS:-7}"
+CREATION_SALT="${CREATION_SALT:-$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')}"
 
 # ─── Network arguments ───────────────────────────────────────────────────────
 # Passing `--rpc-url` makes the CLI require an explicit passphrase, so the
@@ -169,6 +170,7 @@ echo "════════════════════════�
 
 DEPLOY_OUTPUT="$(stellar contract deploy \
   --wasm "$WASM_OUT" \
+  --salt "$CREATION_SALT" \
   --source "$DEPLOYER_IDENTITY" \
   "${NET_ARGS[@]}" 2>/tmp/deploy_stderr.log)"
 
@@ -197,6 +199,8 @@ stellar contract invoke \
   "${NET_ARGS[@]}" \
   -- \
   initialize \
+  --deployer "$DEPLOYER_ADDRESS" \
+  --salt "$CREATION_SALT" \
   --admin "$ADMIN_ADDRESS" \
   --asset "$ASSET_CONTRACT_ID" \
   --name "$VAULT_NAME" \
@@ -245,6 +249,8 @@ printf 'CONTRACT_ID=%s\n' "$CONTRACT_ID" >"$CONTRACT_ID_FILE"
 printf 'NETWORK=%s\n' "$NETWORK" >>"$CONTRACT_ID_FILE"
 printf 'ASSET_CONTRACT_ID=%s\n' "$ASSET_CONTRACT_ID" >>"$CONTRACT_ID_FILE"
 printf 'ADMIN_ADDRESS=%s\n' "$ADMIN_ADDRESS" >>"$CONTRACT_ID_FILE"
+printf 'DEPLOYER_ADDRESS=%s\n' "$DEPLOYER_ADDRESS" >>"$CONTRACT_ID_FILE"
+printf 'CREATION_SALT=%s\n' "$CREATION_SALT" >>"$CONTRACT_ID_FILE"
 printf 'WASM_SHA256=%s\n' "$(sha256sum "$WASM_OUT" | cut -d' ' -f1)" >>"$CONTRACT_ID_FILE"
 echo "  Recorded in scripts/.contract_id"
 echo ""

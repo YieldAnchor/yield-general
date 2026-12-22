@@ -42,8 +42,15 @@ export const vaultMetadataSchema = z.object({
   decimals: decimalsSchema,
 });
 
-/** `initialize(admin, asset, name, symbol, decimals)`. */
+export const creationSaltSchema = z
+  .string()
+  .regex(/^[0-9a-fA-F]{64}$/, 'Creation salt must be 32 bytes encoded as hex')
+  .transform((value) => value.toLowerCase());
+
+/** `initialize(deployer, salt, admin, asset, name, symbol, decimals)`. */
 export const initializeVaultInputSchema = vaultMetadataSchema.extend({
+  deployer: stellarAccountIdSchema,
+  salt: creationSaltSchema,
   admin: stellarAccountIdSchema,
   asset: contractIdSchema,
 });

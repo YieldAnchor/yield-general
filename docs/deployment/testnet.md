@@ -105,10 +105,11 @@ The deposit side is unaffected: principal is fully backed, and a depositor can a
 withdraw up to what the vault holds.
 
 Beyond the yield simulation, the vault has no NAV source, no oracle, no reserve proof,
-no fees, no per-user withdrawal queue, and no compliance model. `initialize` is
-unauthenticated — the first caller to reach a freshly deployed instance becomes the
-vault's admin, so a deployment should be initialized in the same breath as its
-creation, as this deployment was.
+no fees, no per-user withdrawal queue, and no compliance model. New source revisions bind `initialize` to the creating deployer and creation
+salt: the contract re-derives its own address, rejects other pairs with
+`BadDeployer`, and requires deployer authorization (plus distinct-admin
+authorization). Delayed initialization therefore cannot be captured by a
+front-runner. The historical deployment above predates that guarantee.
 
 ## Redemption sizing in the source revision
 
