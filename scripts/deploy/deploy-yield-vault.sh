@@ -167,9 +167,14 @@ echo "════════════════════════�
 echo "  STEP 4: Deploying WASM to Stellar $NETWORK"
 echo "════════════════════════════════════════════════════════════════════"
 
+# Pin the creation salt so it can be passed to initialize, which since
+# issue #8 only accepts the account + salt that created the instance.
+DEPLOY_SALT="$(openssl rand -hex 32)"
+
 DEPLOY_OUTPUT="$(stellar contract deploy \
   --wasm "$WASM_OUT" \
   --source "$DEPLOYER_IDENTITY" \
+  --salt "$DEPLOY_SALT" \
   "${NET_ARGS[@]}" 2>/tmp/deploy_stderr.log)"
 
 # Portable extraction (-oE rather than -oP): Testnet contract IDs are 56
@@ -197,6 +202,7 @@ stellar contract invoke \
   "${NET_ARGS[@]}" \
   -- \
   initialize \
+  --deployment "{\"deployer\": \"$DEPLOYER_ADDRESS\", \"salt\": \"$DEPLOY_SALT\"}" \
   --admin "$ADMIN_ADDRESS" \
   --asset "$ASSET_CONTRACT_ID" \
   --name "$VAULT_NAME" \

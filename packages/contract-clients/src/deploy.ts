@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import {
   Account,
   Address,
@@ -76,6 +78,12 @@ export interface UploadedWasm {
 export interface CreatedContract {
   /** The new contract's `C...` address. */
   contractId: string;
+  /**
+   * Hex-encoded 32-byte salt the instance was created with. Together with the
+   * deployer account it identifies the creation, which `initialize` now
+   * requires (issue #8). Generated randomly when the caller passed none.
+   */
+  salt: string;
   /** Transaction hash of the creation. */
   hash: string;
   ledger: number | null;
@@ -302,20 +310,25 @@ export async function createVaultContract(
     );
   }
 
+  // Always pin the salt so it can be handed to `initialize` afterwards.
+  const salt =
+    context.salt === undefined
+      ? randomBytes(SALT_LENGTH)
+      : Buffer.from(context.salt);
+
   const { hash, ledger, value } = await submitOperation(
     resolved,
     'create_contract',
     Operation.createCustomContract({
       address: Address.fromString(resolved.source),
       wasmHash,
-      ...(context.salt === undefined
-        ? {}
-        : { salt: Buffer.from(context.salt) }),
+      salt,
     }),
   );
 
   return {
     contractId: contractIdSchema.parse(value),
+    salt: salt.toString('hex'),
     hash,
     ledger,
   };

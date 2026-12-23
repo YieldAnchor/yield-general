@@ -7,6 +7,7 @@ This crate contains the Phase 1 core YieldVault contract.
 Implemented in this phase:
 
 - One-time initialization with admin, arbitrary underlying token, name, symbol, and decimals.
+- Initialization bound to the deploying account: `initialize(deployment, admin, ...)` takes a `Deployment { deployer, salt }` naming the account and 32-byte salt used in the `create_contract` operation. The contract re-derives its own address from that pair and rejects any mismatch with `BadDeployer` (17). The deployer must authorize the call, and `admin` must authorize it too when it differs from the deployer. A front-runner therefore cannot install an admin on a freshly deployed vault, and initialization remains one-time (`AlreadyInit`).
 - Asset deposits with proportional vault-share minting.
 - Share redemption and asset withdrawal.
 - Integer-only accounting with checked arithmetic and explicit floor/ceiling rounding.

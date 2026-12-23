@@ -333,6 +333,7 @@ export class YieldVaultClient {
     return this.build(
       VAULT_METHODS.initialize,
       [
+        this.deploymentArg(parsed.deployer, parsed.salt),
         this.addressArg(parsed.admin),
         this.addressArg(parsed.asset),
         nativeToScVal(parsed.name, { type: 'string' }),
@@ -556,6 +557,19 @@ export class YieldVaultClient {
       );
     }
     return input;
+  }
+
+  /**
+   * Encode the contract's `Deployment { deployer, salt }` struct. Soroban
+   * structs are ScMaps keyed by field-name symbols in sorted order.
+   */
+  private deploymentArg(deployer: string, saltHex: string): xdr.ScVal {
+    const entry = (key: string, val: xdr.ScVal) =>
+      new xdr.ScMapEntry({ key: nativeToScVal(key, { type: 'symbol' }), val });
+    return xdr.ScVal.scvMap([
+      entry('deployer', this.addressArg(deployer)),
+      entry('salt', xdr.ScVal.scvBytes(Buffer.from(saltHex, 'hex'))),
+    ]);
   }
 
   private addressArg(address: string): xdr.ScVal {

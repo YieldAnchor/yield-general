@@ -112,6 +112,8 @@ async function main(): Promise<void> {
 
   const initialized = await client
     .initialize({
+      deployer: deployer.publicKey(),
+      salt: deployed.salt,
       admin,
       asset,
       name: settings.name,

@@ -16,6 +16,8 @@ const VAULT = StrKey.encodeContract(Buffer.alloc(32, 4));
 
 describe('initializeVaultInputSchema', () => {
   const valid = {
+    deployer: ADMIN,
+    salt: 'cd'.repeat(32),
     admin: ADMIN,
     asset: ASSET,
     name: 'YieldAnchor Vault',

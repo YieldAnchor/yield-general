@@ -42,8 +42,19 @@ export const vaultMetadataSchema = z.object({
   decimals: decimalsSchema,
 });
 
-/** `initialize(admin, asset, name, symbol, decimals)`. */
+/** 32-byte `create_contract` salt, as 64 hex characters. */
+export const deploymentSaltSchema = z
+  .string()
+  .regex(/^[0-9a-fA-F]{64}$/, 'Expected a 32-byte salt as 64 hex characters');
+
+/**
+ * `initialize(deployment, admin, asset, name, symbol, decimals)`.
+ * `deployer` + `salt` must be the account and salt used to create the
+ * contract instance (issue #8).
+ */
 export const initializeVaultInputSchema = vaultMetadataSchema.extend({
+  deployer: stellarAccountIdSchema,
+  salt: deploymentSaltSchema,
   admin: stellarAccountIdSchema,
   asset: contractIdSchema,
 });

@@ -105,10 +105,16 @@ The deposit side is unaffected: principal is fully backed, and a depositor can a
 withdraw up to what the vault holds.
 
 Beyond the yield simulation, the vault has no NAV source, no oracle, no reserve proof,
-no fees, no per-user withdrawal queue, and no compliance model. `initialize` is
-unauthenticated — the first caller to reach a freshly deployed instance becomes the
-vault's admin, so a deployment should be initialized in the same breath as its
-creation, as this deployment was.
+no fees, no per-user withdrawal queue, and no compliance model. `initialize` used
+to be unauthenticated — the first caller to reach a freshly deployed instance could
+become the vault's admin. It is now bound to the deploying account (issue #8):
+`initialize` takes a `Deployment { deployer, salt }` and only succeeds when that
+account and salt derive this contract's address and the deployer authorizes the
+call (`admin` must also authorize when it is a different account). The deployment
+scripts therefore pin the creation salt (`--salt` in `deploy-yield-vault.sh`, a
+generated salt returned as `salt` by `deployVaultContract` in the TypeScript path)
+and pass it, with the deployer address, to `initialize`. The instance recorded
+above was deployed before this change.
 
 ## Redemption sizing in the source revision
 
