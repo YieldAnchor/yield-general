@@ -12,6 +12,10 @@ Implemented in this phase:
 - Integer-only accounting with checked arithmetic and explicit floor/ceiling rounding.
 - Admin pause/unpause controls.
 - Soroban address authorization for initialization, user operations, and admin operations.
+- Initialization guarantee: `initialize` calls `admin.require_auth()`, so only
+  the proposed admin can authorize installing itself — a front-runner cannot
+  capture a freshly deployed, not-yet-initialized vault by naming itself (or
+  anyone else) admin. Re-initialization returns `AlreadyInit`.
 - Vault state, initialization, pause, balance, conversion, share-price, and liquidity read methods.
 - Initialization, deposit, withdrawal, share mint/burn, yield, and pause events.
 

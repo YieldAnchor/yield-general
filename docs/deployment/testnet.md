@@ -105,10 +105,13 @@ The deposit side is unaffected: principal is fully backed, and a depositor can a
 withdraw up to what the vault holds.
 
 Beyond the yield simulation, the vault has no NAV source, no oracle, no reserve proof,
-no fees, no per-user withdrawal queue, and no compliance model. `initialize` is
-unauthenticated — the first caller to reach a freshly deployed instance becomes the
-vault's admin, so a deployment should be initialized in the same breath as its
-creation, as this deployment was.
+no fees, no per-user withdrawal queue, and no compliance model. `initialize`
+requires the proposed admin's authorization (`admin.require_auth()`), so a
+front-runner cannot install an admin it does not control on a freshly deployed
+instance, even when creation and initialization are separate steps (issue #8).
+Initialization remains one-time: a second call returns `AlreadyInit`. The
+deployment above was initialized in the same run as its creation; that is now
+defense in depth rather than the only thing closing the window.
 
 ## Redemption sizing in the source revision
 

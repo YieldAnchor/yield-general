@@ -800,6 +800,59 @@ mod test {
         );
     }
 
+    /// Regression test for issue #8: a front-runner who does not control
+    /// the proposed admin cannot initialize a fresh vault. Without the
+    /// admin's authorization the call is rejected and the vault stays
+    /// uninitialized; once the admin authorizes, initialization succeeds
+    /// and AlreadyInit semantics are unchanged.
+    #[test]
+    fn initialize_rejects_unauthorized_front_runner() {
+        let env = Env::default();
+        // Deliberately no mock_all_auths: this is the front-running path.
+        let admin = Address::generate(&env);
+        let asset = env
+            .register_stellar_asset_contract_v2(admin.clone())
+            .address();
+        let vault = env.register_contract(None, YieldVault);
+        let client = YieldVaultClient::new(&env, &vault);
+        assert!(!client.is_initialized());
+
+        let rejected = client.try_initialize(
+            &admin,
+            &asset,
+            &String::from_str(&env, "YieldAnchor Vault"),
+            &String::from_str(&env, "yVAULT"),
+            &6,
+        );
+        assert!(rejected.is_err(), "unauthorized initialize must fail");
+        assert!(
+            !client.is_initialized(),
+            "rejected initialize must not install an admin"
+        );
+
+        // The admin itself can still initialize afterwards.
+        env.mock_all_auths();
+        client.initialize(
+            &admin,
+            &asset,
+            &String::from_str(&env, "YieldAnchor Vault"),
+            &String::from_str(&env, "yVAULT"),
+            &6,
+        );
+        assert!(client.is_initialized());
+        assert_eq!(client.get_vault_state().admin, admin);
+        assert_eq!(
+            client.try_initialize(
+                &admin,
+                &asset,
+                &String::from_str(&env, "Other"),
+                &String::from_str(&env, "OTHER"),
+                &6,
+            ),
+            Err(Ok(VaultError::AlreadyInit))
+        );
+    }
+
     #[test]
     fn deposits_transfer_assets_and_mint_one_to_one_initial_shares() {
         let (env, vault, _, _, alice, _) = setup();
